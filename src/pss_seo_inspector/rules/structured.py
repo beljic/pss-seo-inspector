@@ -21,6 +21,7 @@ ORG_SUFFIXES = ("Store", "Business")
 PRODUCT_BODY_CLASSES = {"catalog-product-view", "single-product"}
 CATEGORY_BODY_CLASSES = {"catalog-category-view", "tax-product_cat"}
 SHOPIFY_COLLECTION = re.compile(r"^/collections/[^/]+/?$")
+HOME_LOCALE_PATH = re.compile(r"^/[a-z]{2,3}(?:[-_][a-z0-9]{2,4})?/?$", re.IGNORECASE)
 RETIRED_TYPES = {
     "FAQPage",
     "ClaimReview",
@@ -42,12 +43,29 @@ def _pages(ctx: AuditContext) -> list[tuple[Page, PageData]]:
     return [(p, page_data(p)) for p in unique_pages(ctx.canonical_pages())]
 
 
+def _is_home_path(path: str) -> bool:
+    """``/`` or a locale-only path such as ``/sr`` or ``/en-us/``."""
+    return path == "/" or HOME_LOCALE_PATH.match(path) is not None
+
+
 def _home(ctx: AuditContext) -> Page | None:
-    for url in (ctx.origin + "/", ctx.crawl.start_url):
+    """The crawled home page: ``origin/`` (or where it redirects), else the start
+    URL when its path is a home path. A deeper start URL (``audit_url`` on an
+    event page) is not the home page."""
+    candidates = [ctx.origin + "/"]
+    if _is_home_path(path_of(ctx.crawl.start_url)):
+        candidates.append(ctx.crawl.start_url)
+    for url in candidates:
         found = ctx.page(url)
         if found is not None and found.html is not None and found.status == 200:
             return found
     return None
+
+
+HOME_MISSING = (
+    "Home page not in this audit (the audited URL is not the home page); "
+    "check {} markup on the home page by hand"
+)
 
 
 def _is_org(types: frozenset[str]) -> bool:
@@ -293,7 +311,7 @@ def _org_missing(org: Node) -> list[str]:
 def _sd02(ctx: AuditContext) -> Iterable[Outcome]:
     home = _home(ctx)
     if home is None:
-        yield Manual("Home page not crawled; check Organization markup by hand")
+        yield Manual(HOME_MISSING.format("Organization"))
         return
     orgs = _orgs(page_data(home))
     if not orgs:
@@ -523,7 +541,7 @@ def _sd07(ctx: AuditContext) -> Iterable[Outcome]:
 def _sd08(ctx: AuditContext) -> Iterable[Outcome]:
     home = _home(ctx)
     if home is None:
-        yield Manual("Home page not crawled; check WebSite markup by hand")
+        yield Manual(HOME_MISSING.format("WebSite"))
         return
     sites: dict[str, Node] = {}
     for index, node in enumerate(page_data(home).of_type("WebSite", top_only=True)):

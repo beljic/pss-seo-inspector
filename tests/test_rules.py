@@ -144,6 +144,18 @@ for _perf_id in (
 ):
     PASS[_perf_id] = lambda: plain(good_crawl(pagespeed_results=[_GOOD_PSI]))
 
+EVENT = f"{ORIGIN}/event/spring-run-2026"
+PLACE_TYPES = SiteConfig.model_validate(
+    {"page_types": [{"pattern": "^/a$", "schema_type": "Place", "name": "track"}]}
+)
+PASS["SD-13"] = lambda: (
+    good_crawl(
+        pages=replace_page(
+            A, html(url=A, head_extra=jsonld({"@type": "Place", "name": "Ridge"}))
+        )
+    ),
+    PLACE_TYPES,
+)
 PASS["CONT-01"] = lambda: (
     good_crawl(),
     SiteConfig.model_validate(
@@ -656,6 +668,15 @@ FAIL: dict[str, Case] = {
             )
         )
     ),
+    "SD-12": lambda: plain(
+        good_crawl(
+            pages=[
+                *good_pages(),
+                page(EVENT, html(url=EVENT, body="<p>Spring run</p>")),
+            ]
+        )
+    ),
+    "SD-13": lambda: (good_crawl(), PLACE_TYPES),
 }
 
 

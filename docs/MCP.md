@@ -129,6 +129,10 @@ for a complete synthetic example.
   "legacy_urls": ["https://old.example.test/page.html"],
   "facts": [
     {"name": "return window", "pattern": "(\\d+)\\s*days?\\s+from\\s+(delivery|purchase)", "expected": "15 delivery"}
+  ],
+  "page_types": [
+    {"name": "event", "pattern": "^/[a-z]{2}/event/", "schema_type": "SportsEvent"},
+    {"name": "venue", "pattern": "^/venues/", "schema_type": "Place"}
   ]
 }
 ```
@@ -142,6 +146,14 @@ for a complete synthetic example.
   crawled pages.
 - `legacy_urls` — old URLs that should redirect to live pages (IDX-10).
 - `facts` — regex facts that must read the same on every page (CONT-01).
+- `page_types` — URL path regexes with the JSON-LD type their pages must carry.
+  Event types (`Event`, `SportsEvent`, any `*Event`) are checked by SD-12 with
+  Google's Event fields; other types (e.g. `Place`, `Recipe`) by SD-13, which
+  only checks that a top-level node of that type exists. Without non-Event
+  entries SD-13 is a manual check. SD-12 also detects event pages without a
+  config: an `/event/<slug>` or `/events/<slug>` path (medium), or one or two
+  visible dates plus a distance (`km`/`mi`) near the top of the main text (low,
+  a heuristic).
 
 A real site config may contain private brand and business data. Keep it in a
 directory outside any public repository (`PSS_SEO_SITES_DIR`); this repo tracks

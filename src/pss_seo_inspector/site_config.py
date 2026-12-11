@@ -51,6 +51,25 @@ class Fact(BaseModel):
         return _check_regex(value)
 
 
+class PageType(BaseModel):
+    """Pages whose path matches ``pattern`` should carry ``schema_type`` JSON-LD.
+
+    Event types (``Event``, ``SportsEvent``, ...) are checked by SD-12, the rest by
+    SD-13. ``pattern`` is a regex searched in the URL path.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    pattern: str = Field(min_length=1)
+    schema_type: str = Field(min_length=1, pattern=r"^[A-Za-z]+$")
+    name: str | None = None
+
+    @field_validator("pattern")
+    @classmethod
+    def _valid_pattern(cls, value: str) -> str:
+        return _check_regex(value)
+
+
 class SiteConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -62,6 +81,7 @@ class SiteConfig(BaseModel):
     pagespeed_urls: list[str] = Field(default_factory=list)
     legacy_urls: list[str] = Field(default_factory=list)
     facts: list[Fact] = Field(default_factory=list)
+    page_types: list[PageType] = Field(default_factory=list)
 
     @field_validator("product_name_pattern")
     @classmethod

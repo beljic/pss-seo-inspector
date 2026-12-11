@@ -20,5 +20,9 @@
       "pattern": "(\\d+)\\s*days?\\s+from\\s+(delivery|purchase)",
       "expected": "15 delivery"
     }
+  ],
+  "page_types": [
+    {"name": "workshop", "pattern": "^/events/", "schema_type": "Event"},
+    {"name": "store", "pattern": "^/stores/", "schema_type": "Store"}
   ]
 }

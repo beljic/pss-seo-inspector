@@ -19,7 +19,7 @@ What pss-seo-inspector can do:
   Google's matching rules (`*` and `$` wildcards, longest match wins);
 - detect the platform from HTML, headers and asset paths, and apply shared plus
   platform-specific rules with platform-aware fix guidance;
-- run 59 data-driven rules across indexing, metadata, structured data, images,
+- run 61 data-driven rules across indexing, metadata, structured data, images,
   content, and platform specifics, each finding carrying a URL and evidence
   (status/redirect chain or HTML snippet);
 - measure Core Web Vitals and performance with Google PageSpeed Insights
@@ -181,6 +181,8 @@ automatically; the crawler needs no change. Regenerate this table with
 | SD-08 | medium | all | page | Home page has exactly one WebSite node with name and url (alternateName recommended) |
 | SD-09 | medium | all | page | Publication dates: none in the future and article dates shown on the page (Google); JSON-LD vs article:*_time within 90 days (heuristic) |
 | SD-11 | medium | all | page | Product name and Article headline in JSON-LD appear in the visible page text |
+| SD-12 | high | all | page | Event pages (site-config page type, /event/ path, or a visible date + distance heuristic) have Event JSON-LD with name, startDate (ISO 8601) and location with address; recommended fields |
+| SD-13 | medium | all | page | Pages matching a site-config page type have JSON-LD of the declared schema type |
 | SHOP-01 | high | shopify | site | Shopify: /collections/vendors?q= and /collections/types?q= with random values return 404 or noindex |
 | SHOP-02 | medium | shopify | site | Shopify: /collections/all, /blogs/*/tagged/* and .json/?view= alternates are not indexable and linked |
 | SHOP-03 | medium | shopify | site | Shopify: robots.txt keeps the platform default Disallow lines and has no blanket 'Disallow: /' |
