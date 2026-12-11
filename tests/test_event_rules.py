@@ -555,3 +555,24 @@ def test_declared_non_event_type_stops_event_detection(
         {"page_types": [{"pattern": pattern, "schema_type": schema_type}]}
     )
     assert sd12(f"{ORIGIN}{url}", config=config) == []
+
+
+# -- eighth review (b4e92f7) --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "schema_type",
+    [
+        "BreadcrumbList",
+        "ImageObject",
+        "SiteNavigationElement",
+        "PerformingGroup",
+        "Airline",
+    ],
+)
+def test_site_wide_markup_types_keep_event_detection(schema_type: str) -> None:
+    config = SiteConfig.model_validate(
+        {"page_types": [{"pattern": ".*", "schema_type": schema_type}]}
+    )
+    findings = sd12(EVENT_URL, config=config)
+    assert [f.severity for f in findings] == [Severity.medium]

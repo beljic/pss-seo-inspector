@@ -201,14 +201,24 @@ def _all_configured(ctx: AuditContext, path: str) -> list[PageType]:
     ]
 
 
-SITE_WIDE_TYPES = {"Thing", "WebSite", "WebPage", "Person", "Brand"}
+NOT_EVENT_PAGE_TYPES = {
+    "EventSeries",
+    "CollectionPage",
+    "ItemList",
+    "Recipe",
+    "Product",
+}
 
 
 def _not_an_event_page(schema_type: str) -> bool:
-    """A declared non-Event type stops event detection, except types that sit on
-    every page of a site (Organization and its subtypes, WebSite, WebPage...)."""
-    return schema_type not in SITE_WIDE_TYPES and not type_matches(
-        "Organization", [schema_type]
+    """A declared page type that means "this page is not an event page": a
+    series hub, an article, a listing or a place. Other types (Organization,
+    BreadcrumbList, WebPage...) can sit on any page and do not stop detection."""
+    return (
+        schema_type in NOT_EVENT_PAGE_TYPES
+        or type_matches("Article", [schema_type])
+        or type_matches("Place", [schema_type])
+        or schema_type.endswith("Article")
     )
 
 
@@ -260,8 +270,8 @@ def _detect(ctx: AuditContext, page: Page, data: PageData) -> tuple[str, bool] |
     entry = _configured(ctx, path)
     if entry is not None:
         return f"site config page type '{entry.name or entry.pattern}'", True
-    # A page declared as another specific type (series hub, article, place...)
-    # wins over the heuristics; site-wide types such as Organization do not.
+    # A page declared as a series hub, article, listing or place wins over the
+    # heuristics; types that can sit on any page (Organization...) do not.
     if any(_not_an_event_page(e.schema_type) for e in _all_configured(ctx, path)):
         return None
     match = EVENT_PATH.search(path)
