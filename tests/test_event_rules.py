@@ -460,3 +460,52 @@ def test_online_business_is_not_a_place(declared: str) -> None:
     from pss_seo_inspector.rules.events import type_matches
 
     assert not type_matches(declared, ["OnlineBusiness"])
+
+
+# -- fifth review (34e764f) ---------------------------------------------------
+
+
+def test_series_entry_after_broad_entry_still_wins() -> None:
+    config = SiteConfig.model_validate(
+        {
+            "page_types": [
+                {"pattern": "^/", "schema_type": "Organization"},
+                {"pattern": "^/events/wst$", "schema_type": "EventSeries"},
+            ]
+        }
+    )
+    head = ld({"@type": "EventSeries", "name": "WST"})
+    assert sd12(f"{ORIGIN}/events/wst", head=head, config=config) == []
+
+
+def test_specific_article_entry_stops_event_path_detection() -> None:
+    config = SiteConfig.model_validate(
+        {"page_types": [{"pattern": "^/events/[^/]+$", "schema_type": "Article"}]}
+    )
+    head = ld({"@type": "BlogPosting", "headline": "Race report"})
+    assert sd12(f"{ORIGIN}/events/race-report-2025", head=head, config=config) == []
+
+
+def test_online_store_is_not_a_store() -> None:
+    from pss_seo_inspector.rules.events import type_matches
+
+    assert not type_matches("Store", ["OnlineStore"])
+    assert type_matches("Store", ["BikeStore"])
+
+
+def test_sd13_checks_every_matching_entry() -> None:
+    config = SiteConfig.model_validate(
+        {
+            "page_types": [
+                {"pattern": "^/", "schema_type": "Organization"},
+                {"pattern": "^/series/", "schema_type": "EventSeries"},
+            ]
+        }
+    )
+    url = f"{ORIGIN}/series/wst"
+    head = ld({"@type": "Organization", "name": "Ridge Club"})
+    pages = [good_pages()[0], page(url, html(url=url, head_extra=head))]
+    result = run_audit(good_crawl(pages=pages), config, ["SD-13"])
+    assert any(
+        "No EventSeries JSON-LD" in f.evidence and f.url == url for f in result.findings
+    )

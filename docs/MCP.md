@@ -153,13 +153,16 @@ for a complete synthetic example.
   checks that a top-level node of that type exists. `EventSeries` (no Google
   rich result) is only checked when declared here, by SD-13, and only needs a
   `name`. Subtypes are matched from a small fixed table: `*Event` for `Event`;
-  common `LocalBusiness` types (`*Business`, `*Store`, `*Restaurant`, Hotel
+  common `LocalBusiness` types (`*Business`, `*Store`, `*Restaurant` except
+  `OnlineBusiness`/`OnlineStore`, Hotel
   and other lodging, ExerciseGym, ...); Organization (`*Organization`,
   `SportsClub`, ...), Article and Place subtypes (e.g. `BlogPosting`,
   `Mountain`). Any other subtype must be declared with its exact type. Without
-  non-Event entries SD-13 is a manual check. SD-12 also detects event pages
-  without a config (a path matching a non-Event `page_types` entry is never
-  treated as an event page): a path ending in `/event/<slug>` or `/events/<slug>`
+  non-Event entries SD-13 is a manual check. SD-13 checks every entry that
+  matches a page, not only the first. SD-12 also detects event pages
+  without a config (a path matching a specific non-Event `page_types` entry,
+  e.g. `Article` or `EventSeries` for `^/events/...`, is not treated as an event
+  page; a site-wide entry whose pattern also matches `/` does not count): a path ending in `/event/<slug>` or `/events/<slug>`
   (medium), except listing views (`page`, `category`, `tag`, `archive`, `list`,
   `month`, `week`, `day`, `today`, `upcoming`, `past`, `photo`, `map`, `feed`,
   `calendar`) and number or date segments (`2`, `2026`, `2026-05`,

@@ -150,7 +150,7 @@ def _is_subtype(declared: str, type_name: str) -> bool:
     if declared == "LocalBusiness":
         return _is_local_business(type_name)
     if declared == "Store":
-        return type_name.endswith("Store")
+        return type_name.endswith("Store") and not type_name.startswith("Online")
     if declared == "Organization":
         return (
             type_name in ORG_TYPES
@@ -188,6 +188,17 @@ def _short(value: object) -> str:
     if isinstance(value, dict):
         value = value.get("@id") or value.get("name") or ""
     return str(value).rstrip("/").rsplit("/", 1)[-1]
+
+
+def _all_configured(ctx: AuditContext, path: str) -> list[PageType]:
+    """Every non-Event site-config page type whose pattern matches ``path``."""
+    if ctx.site_config is None:
+        return []
+    return [
+        e
+        for e in ctx.site_config.page_types
+        if not is_event_type(e.schema_type) and re.search(e.pattern, path)
+    ]
 
 
 def _configured(ctx: AuditContext, path: str, *, events: bool) -> PageType | None:
@@ -241,9 +252,11 @@ def _detect(ctx: AuditContext, page: Page, data: PageData) -> tuple[str, bool] |
     entry = _configured(ctx, path, events=True)
     if entry is not None:
         return f"site config page type '{entry.name or entry.pattern}'", True
-    other = _configured(ctx, path, events=False)
-    if other is not None and other.schema_type == "EventSeries":
-        return None  # a page declared as a series hub is not an event page
+    # A specific non-Event page type (e.g. Article or EventSeries for this path
+    # family) wins over the heuristics; a site-wide entry (its pattern also
+    # matches "/") does not.
+    if any(not re.search(e.pattern, "/") for e in _all_configured(ctx, path)):
+        return None
     match = EVENT_PATH.search(path)
     if match is not None and _is_detail_segment(match.group(1)):
         return f"URL path '{match.group(0)}'", True
@@ -384,10 +397,14 @@ def _sd13(ctx: AuditContext) -> Iterable[Outcome]:
         )
         return
     for page in unique_pages(ctx.canonical_pages()):
-        entry = _configured(ctx, path_of(page.final_url), events=False)
-        if entry is None:
-            continue
-        data = page_data(page)
+        yield from _sd13_page(page, _all_configured(ctx, path_of(page.final_url)))
+
+
+def _sd13_page(page: Page, entries: list[PageType]) -> Iterable[Outcome]:
+    if not entries:
+        return
+    data = page_data(page)
+    for entry in entries:
         found = sorted({t for n in data.nodes if n.top for t in n.types})
         matching = [
             n.node
