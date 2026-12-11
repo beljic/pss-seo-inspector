@@ -162,7 +162,8 @@ for a complete synthetic example.
   matches a page, once per schema type (the last matching entry is named). SD-12 also detects event pages
   without a config (a path declared in `page_types` as `EventSeries`, an article type
   (`*Article`, `BlogPosting`...), `CollectionPage`, `ItemList`, `Recipe`,
-  `Product` or a `Place` type is not treated as an event page; any other
+  `Product` or a `Place` type that is not also an Organization (not a business
+  or club) is not treated as an event page; any other
   non-Event type, e.g. `Organization` or `BreadcrumbList`, does not stop
   detection): a path ending in `/event/<slug>` or `/events/<slug>`
   (medium), except listing views (`page`, `category`, `tag`, `archive`, `list`,

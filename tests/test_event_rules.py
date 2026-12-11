@@ -568,6 +568,10 @@ def test_declared_non_event_type_stops_event_detection(
         "SiteNavigationElement",
         "PerformingGroup",
         "Airline",
+        "SportsClub",
+        "ExerciseGym",
+        "LocalBusiness",
+        "Store",
     ],
 )
 def test_site_wide_markup_types_keep_event_detection(schema_type: str) -> None:

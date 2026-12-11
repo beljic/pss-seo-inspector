@@ -217,7 +217,10 @@ def _not_an_event_page(schema_type: str) -> bool:
     return (
         schema_type in NOT_EVENT_PAGE_TYPES
         or type_matches("Article", [schema_type])
-        or type_matches("Place", [schema_type])
+        or (
+            type_matches("Place", [schema_type])
+            and not type_matches("Organization", [schema_type])
+        )
         or schema_type.endswith("Article")
     )
 
