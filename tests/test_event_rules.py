@@ -535,3 +535,23 @@ def test_sd13_reports_a_missing_type_once() -> None:
     pages = [good_pages()[0], page(url, html(url=url))]
     result = run_audit(good_crawl(pages=pages), config, ["SD-13"])
     assert len([f for f in result.findings if f.url == url]) == 1
+
+
+# -- seventh review (0cb07fe) -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("pattern", "schema_type", "url"),
+    [
+        ("^/sr/events/[^/]+$", "CollectionPage", "/sr/events/zlatibor"),
+        ("^/sr/events/[^/]+$", "Place", "/sr/events/venue"),
+        ("^/sr/events/race-recap$", "OpinionNewsArticle", "/sr/events/race-recap"),
+    ],
+)
+def test_declared_non_event_type_stops_event_detection(
+    pattern: str, schema_type: str, url: str
+) -> None:
+    config = SiteConfig.model_validate(
+        {"page_types": [{"pattern": pattern, "schema_type": schema_type}]}
+    )
+    assert sd12(f"{ORIGIN}{url}", config=config) == []
