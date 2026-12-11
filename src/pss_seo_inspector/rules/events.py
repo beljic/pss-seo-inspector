@@ -137,6 +137,8 @@ def _events(data: PageData, *, about: bool = False) -> list[Node]:
 
 
 def _is_local_business(type_name: str) -> bool:
+    if type_name.startswith("Online"):  # OnlineBusiness/OnlineStore have no place
+        return False
     return type_name in LOCAL_BUSINESS_TYPES or type_name.endswith(
         ("Business", "Store", "Restaurant")
     )
@@ -239,8 +241,9 @@ def _detect(ctx: AuditContext, page: Page, data: PageData) -> tuple[str, bool] |
     entry = _configured(ctx, path, events=True)
     if entry is not None:
         return f"site config page type '{entry.name or entry.pattern}'", True
-    if _configured(ctx, path, events=False) is not None:
-        return None  # an explicit non-Event page type wins over the heuristics
+    other = _configured(ctx, path, events=False)
+    if other is not None and other.schema_type == "EventSeries":
+        return None  # a page declared as a series hub is not an event page
     match = EVENT_PATH.search(path)
     if match is not None and _is_detail_segment(match.group(1)):
         return f"URL path '{match.group(0)}'", True

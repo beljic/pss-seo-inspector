@@ -442,3 +442,21 @@ def test_type_table_covers_common_subtypes(declared: str, found: str) -> None:
 def test_day_month_slug_is_an_event_detail() -> None:
     findings = sd12(f"{ORIGIN}/events/24-12", "<p>Xmas run</p>")
     assert len(findings) == 1 and "/events/24-12" in findings[0].evidence
+
+
+# -- fourth review (3e584fa) --------------------------------------------------
+
+
+def test_broad_non_event_page_type_keeps_event_detection() -> None:
+    config = SiteConfig.model_validate(
+        {"page_types": [{"pattern": "^/", "schema_type": "Organization"}]}
+    )
+    findings = sd12(f"{ORIGIN}/events/ridge-trail", config=config)
+    assert [f.severity for f in findings] == [Severity.medium]
+
+
+@pytest.mark.parametrize("declared", ["Place", "LocalBusiness"])
+def test_online_business_is_not_a_place(declared: str) -> None:
+    from pss_seo_inspector.rules.events import type_matches
+
+    assert not type_matches(declared, ["OnlineBusiness"])
