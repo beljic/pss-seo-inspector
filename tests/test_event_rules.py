@@ -309,6 +309,101 @@ def test_status_and_mode_as_id_objects_are_valid() -> None:
     assert sd12(EVENT_URL, head=ld(node)) == []
 
 
-def test_event_series_is_an_event_type() -> None:
-    findings = sd12(f"{ORIGIN}/x", head=ld({"@type": "EventSeries", "name": "Cup"}))
-    assert any(f.severity is Severity.high for f in findings)
+def test_event_series_is_not_checked_as_an_event() -> None:
+    node = {"@type": "EventSeries", "name": "Cup"}
+    assert sd12(f"{ORIGIN}/x", head=ld(node)) == []
+
+
+def test_event_series_page_type_requires_only_name() -> None:
+    config = SiteConfig.model_validate(
+        {"page_types": [{"pattern": "^/series/", "schema_type": "EventSeries"}]}
+    )
+    url = f"{ORIGIN}/series/cup"
+
+    def run(node: dict[str, Any]) -> list[Finding]:
+        pages = [good_pages()[0], page(url, html(url=url, head_extra=ld(node)))]
+        return run_audit(good_crawl(pages=pages), config, ["SD-12", "SD-13"]).findings
+
+    assert run({"@type": "EventSeries", "name": "Cup"}) == []
+    missing = run({"@type": "EventSeries"})
+    assert [f.rule_id for f in missing] == ["SD-13"]
+    assert "no name" in missing[0].evidence
+
+
+# -- second review (09b37c6) --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/events/list/",
+        "/events/month/",
+        "/events/upcoming",
+        "/events/calendar/",
+        "/events/2026-05/",
+        "/events/2026-05-10/",
+    ],
+)
+def test_event_listing_views_are_not_event_pages(path: str) -> None:
+    assert sd12(ORIGIN + path, "<p>Races</p>") == []
+
+
+def test_only_page_about_events_count_not_series_or_items() -> None:
+    graph = {
+        "@graph": [
+            {"@type": "WebPage", "name": "Ridge", "about": FULL_EVENT},
+            {
+                "@type": "Organization",
+                "name": "Club",
+                "event": {"@type": "Event", "name": "Other"},
+            },
+        ]
+    }
+    event_with_series = {
+        **FULL_EVENT,
+        "superEvent": {"@type": "EventSeries", "name": "Cup"},
+    }
+    assert sd12(EVENT_URL, head=ld(graph)) == []
+    page_node = {"@type": "WebPage", "about": event_with_series}
+    assert sd12(EVENT_URL, head=ld(page_node)) == []
+    only_org = {"@type": "Organization", "event": FULL_EVENT}
+    findings = sd12(EVENT_URL, head=ld(only_org))
+    assert len(findings) == 1 and "without Event JSON-LD" in findings[0].evidence
+
+
+@pytest.mark.parametrize(
+    ("declared", "found", "ok"),
+    [
+        ("Course", "GolfCourse", False),
+        ("LocalBusiness", "Restaurant", True),
+        ("Organization", "SportsClub", True),
+        ("Article", "BlogPosting", True),
+        ("Place", "Mountain", True),
+        ("Store", "ClothingStore", True),
+        ("Place", "Landmark", False),
+    ],
+)
+def test_type_matches_uses_explicit_subtypes(
+    declared: str, found: str, ok: bool
+) -> None:
+    from pss_seo_inspector.rules.events import type_matches
+
+    assert type_matches(declared, [found]) is ok
+
+
+def test_status_as_list_is_checked_item_by_item() -> None:
+    good = {**FULL_EVENT, "eventStatus": [{"@id": "https://schema.org/EventScheduled"}]}
+    assert sd12(EVENT_URL, head=ld(good)) == []
+    bad = {**FULL_EVENT, "eventStatus": ["https://schema.org/EventScheduled", "Soon"]}
+    text = " | ".join(f.evidence for f in sd12(EVENT_URL, head=ld(bad)))
+    assert "eventStatus 'Soon' is not a schema.org value" in text
+
+
+def test_time_values_that_are_not_dates_are_ignored() -> None:
+    body = (
+        "<p>Trail · 2026-04-12 · 24.5 km</p>"
+        '<p><time datetime="09:00">9</time><time datetime="2026-05">May</time>'
+        '<time datetime="PT3H">3h</time></p>'
+    )
+    findings = sd12(f"{ORIGIN}/races/ridge", body)
+    assert [f.severity for f in findings] == [Severity.low]
