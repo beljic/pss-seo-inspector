@@ -159,10 +159,10 @@ for a complete synthetic example.
   `SportsClub`, ...), Article and Place subtypes (e.g. `BlogPosting`,
   `Mountain`). Any other subtype must be declared with its exact type. Without
   non-Event entries SD-13 is a manual check. SD-13 checks every entry that
-  matches a page, not only the first. SD-12 also detects event pages
-  without a config (a path matching a specific non-Event `page_types` entry,
-  e.g. `Article` or `EventSeries` for `^/events/...`, is not treated as an event
-  page; a site-wide entry whose pattern also matches `/` does not count): a path ending in `/event/<slug>` or `/events/<slug>`
+  matches a page, once per schema type (the last matching entry is named). SD-12 also detects event pages
+  without a config (a path matching an `EventSeries` or Article-type `page_types`
+  entry is not treated as an event page; other non-Event types, such as a
+  site-wide `Organization`, do not stop detection): a path ending in `/event/<slug>` or `/events/<slug>`
   (medium), except listing views (`page`, `category`, `tag`, `archive`, `list`,
   `month`, `week`, `day`, `today`, `upcoming`, `past`, `photo`, `map`, `feed`,
   `calendar`) and number or date segments (`2`, `2026`, `2026-05`,

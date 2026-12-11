@@ -509,3 +509,29 @@ def test_sd13_checks_every_matching_entry() -> None:
     assert any(
         "No EventSeries JSON-LD" in f.evidence and f.url == url for f in result.findings
     )
+
+
+# -- sixth review (313dfc4) ---------------------------------------------------
+
+
+def test_locale_wide_organization_entry_keeps_event_detection() -> None:
+    config = SiteConfig.model_validate(
+        {"page_types": [{"pattern": "^/(sr|en)/", "schema_type": "Organization"}]}
+    )
+    findings = sd12(f"{ORIGIN}/sr/events/ridge-trail", config=config)
+    assert [f.severity for f in findings] == [Severity.medium]
+
+
+def test_sd13_reports_a_missing_type_once() -> None:
+    config = SiteConfig.model_validate(
+        {
+            "page_types": [
+                {"pattern": "^/", "schema_type": "Organization"},
+                {"pattern": "^/series/", "schema_type": "Organization"},
+            ]
+        }
+    )
+    url = f"{ORIGIN}/series/wst"
+    pages = [good_pages()[0], page(url, html(url=url))]
+    result = run_audit(good_crawl(pages=pages), config, ["SD-13"])
+    assert len([f for f in result.findings if f.url == url]) == 1

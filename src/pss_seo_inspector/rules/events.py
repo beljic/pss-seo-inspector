@@ -201,15 +201,16 @@ def _all_configured(ctx: AuditContext, path: str) -> list[PageType]:
     ]
 
 
-def _configured(ctx: AuditContext, path: str, *, events: bool) -> PageType | None:
-    """First site-config page type whose pattern matches ``path``.
+def _not_an_event_page(schema_type: str) -> bool:
+    return schema_type == "EventSeries" or schema_type in ARTICLE_TYPES
 
-    ``events`` True: only Event types (SD-12); False: only other types (SD-13).
-    """
+
+def _configured(ctx: AuditContext, path: str) -> PageType | None:
+    """First site-config Event page type whose pattern matches ``path``."""
     if ctx.site_config is None:
         return None
     for entry in ctx.site_config.page_types:
-        if is_event_type(entry.schema_type) != events:
+        if not is_event_type(entry.schema_type):
             continue
         if re.search(entry.pattern, path):
             return entry
@@ -249,13 +250,13 @@ def _is_detail_segment(segment: str) -> bool:
 def _detect(ctx: AuditContext, page: Page, data: PageData) -> tuple[str, bool] | None:
     """(why the page is an event page, strong signal) or None."""
     path = path_of(page.final_url)
-    entry = _configured(ctx, path, events=True)
+    entry = _configured(ctx, path)
     if entry is not None:
         return f"site config page type '{entry.name or entry.pattern}'", True
-    # A specific non-Event page type (e.g. Article or EventSeries for this path
-    # family) wins over the heuristics; a site-wide entry (its pattern also
-    # matches "/") does not.
-    if any(not re.search(e.pattern, "/") for e in _all_configured(ctx, path)):
+    # A page declared as something that cannot be an event page (a series hub
+    # or an article) wins over the heuristics; other types, such as a site-wide
+    # Organization entry, do not.
+    if any(_not_an_event_page(e.schema_type) for e in _all_configured(ctx, path)):
         return None
     match = EVENT_PATH.search(path)
     if match is not None and _is_detail_segment(match.group(1)):
@@ -333,7 +334,7 @@ def _sd12(ctx: AuditContext) -> Iterable[Outcome]:
     for page in unique_pages(ctx.canonical_pages()):
         data = page_data(page)
         events = _events(data)
-        entry = _configured(ctx, path_of(page.final_url), events=True)
+        entry = _configured(ctx, path_of(page.final_url))
         detected = None if events else _detect(ctx, page, data)
         if detected is not None:
             # an Event nested in another node (WebPage.about) counts here
@@ -404,7 +405,11 @@ def _sd13_page(page: Page, entries: list[PageType]) -> Iterable[Outcome]:
     if not entries:
         return
     data = page_data(page)
-    for entry in entries:
+    seen: set[str] = set()
+    for entry in reversed(entries):  # most specific (last listed) first
+        if entry.schema_type in seen:
+            continue
+        seen.add(entry.schema_type)
         found = sorted({t for n in data.nodes if n.top for t in n.types})
         matching = [
             n.node
