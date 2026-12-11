@@ -407,3 +407,38 @@ def test_time_values_that_are_not_dates_are_ignored() -> None:
     )
     findings = sd12(f"{ORIGIN}/races/ridge", body)
     assert [f.severity for f in findings] == [Severity.low]
+
+
+# -- third review (cc342be) ---------------------------------------------------
+
+
+def test_non_event_page_type_wins_over_event_path() -> None:
+    config = SiteConfig.model_validate(
+        {"page_types": [{"pattern": "^/events/[^/]+/?$", "schema_type": "EventSeries"}]}
+    )
+    head = ld({"@type": "EventSeries", "name": "Cup"})
+    assert sd12(f"{ORIGIN}/events/cup", head=head, config=config) == []
+
+
+@pytest.mark.parametrize(
+    ("declared", "found"),
+    [
+        ("Organization", "NewsMediaOrganization"),
+        ("Organization", "GovernmentOrganization"),
+        ("LocalBusiness", "ProfessionalBusiness"),
+        ("Place", "ExerciseGym"),
+        ("LocalBusiness", "Hostel"),
+        ("Place", "Campground"),
+        ("LocalBusiness", "AutoRepair"),
+        ("LocalBusiness", "ItalianRestaurant"),
+    ],
+)
+def test_type_table_covers_common_subtypes(declared: str, found: str) -> None:
+    from pss_seo_inspector.rules.events import type_matches
+
+    assert type_matches(declared, [found])
+
+
+def test_day_month_slug_is_an_event_detail() -> None:
+    findings = sd12(f"{ORIGIN}/events/24-12", "<p>Xmas run</p>")
+    assert len(findings) == 1 and "/events/24-12" in findings[0].evidence

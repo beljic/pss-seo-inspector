@@ -28,6 +28,13 @@ LOCAL_BUSINESS_TYPES = {
     "Store",
     "LodgingBusiness",
     "Hotel",
+    "Motel",
+    "Hostel",
+    "BedAndBreakfast",
+    "Resort",
+    "Campground",
+    "ExerciseGym",
+    "AutoRepair",
     "SportsActivityLocation",
     "SportsClub",
     "HealthClub",
@@ -94,7 +101,7 @@ LISTING_SEGMENTS = {
     "calendar",
 }
 # a number, a year, YYYY-MM or YYYY-MM-DD: pagination and date archives
-LISTING_NUMBER_OR_DATE = re.compile(r"^\d+(?:-\d{2}){0,2}$")
+LISTING_NUMBER_OR_DATE = re.compile(r"^(?:\d+|\d{4}-\d{2}(?:-\d{2})?)$")
 MACHINE_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 DMY_DATE = re.compile(r"^(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})")
 VISIBLE_DATE = re.compile(
@@ -130,7 +137,9 @@ def _events(data: PageData, *, about: bool = False) -> list[Node]:
 
 
 def _is_local_business(type_name: str) -> bool:
-    return type_name in LOCAL_BUSINESS_TYPES or type_name.endswith("Store")
+    return type_name in LOCAL_BUSINESS_TYPES or type_name.endswith(
+        ("Business", "Store", "Restaurant")
+    )
 
 
 def _is_subtype(declared: str, type_name: str) -> bool:
@@ -145,6 +154,7 @@ def _is_subtype(declared: str, type_name: str) -> bool:
             type_name in ORG_TYPES
             or type_name.endswith(ORG_SUFFIXES)
             or type_name in ORG_EXTRA_TYPES
+            or type_name.endswith("Organization")
             or _is_local_business(type_name)
         )
     if declared == "Article":
@@ -229,6 +239,8 @@ def _detect(ctx: AuditContext, page: Page, data: PageData) -> tuple[str, bool] |
     entry = _configured(ctx, path, events=True)
     if entry is not None:
         return f"site config page type '{entry.name or entry.pattern}'", True
+    if _configured(ctx, path, events=False) is not None:
+        return None  # an explicit non-Event page type wins over the heuristics
     match = EVENT_PATH.search(path)
     if match is not None and _is_detail_segment(match.group(1)):
         return f"URL path '{match.group(0)}'", True
