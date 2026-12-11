@@ -21,7 +21,22 @@ ORG_SUFFIXES = ("Store", "Business")
 PRODUCT_BODY_CLASSES = {"catalog-product-view", "single-product"}
 CATEGORY_BODY_CLASSES = {"catalog-category-view", "tax-product_cat"}
 SHOPIFY_COLLECTION = re.compile(r"^/collections/[^/]+/?$")
-HOME_LOCALE_PATH = re.compile(r"^/[a-z]{2,3}(?:[-_][a-z0-9]{2,4})?/?$", re.IGNORECASE)
+# ISO 639-1 language codes; a home path is one of them with an optional script
+# and/or region (/sr, /sr-Latn, /en-GB, /es-419), not any short word (/faq, /map).
+ISO_639_1 = frozenset(
+    "aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co "
+    "cr cs cu cv cy da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga gd gl "
+    "gn gu gv ha he hi ho hr ht hu hy hz ia id ie ig ii ik io is it iu ja jv ka kg "
+    "ki kj kk kl km kn ko kr ks ku kv kw ky la lb lg li ln lo lt lu lv mg mh mi mk "
+    "ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om or os pa pi pl ps "
+    "pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw ta "
+    "te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh yi yo za "
+    "zh zu".split()
+)
+HOME_LOCALE_PATH = re.compile(
+    r"^/([a-z]{2})(?:[-_][a-z]{4})?(?:[-_](?:[a-z]{2}|\d{3}))?/?$", re.IGNORECASE
+)
+HOME_INDEX_PATHS = {"/index.html", "/index.htm", "/index.php"}
 RETIRED_TYPES = {
     "FAQPage",
     "ClaimReview",
@@ -44,8 +59,11 @@ def _pages(ctx: AuditContext) -> list[tuple[Page, PageData]]:
 
 
 def _is_home_path(path: str) -> bool:
-    """``/`` or a locale-only path such as ``/sr`` or ``/en-us/``."""
-    return path == "/" or HOME_LOCALE_PATH.match(path) is not None
+    """``/``, ``/index.html``/``.php``, or a locale-only path (``/sr``, ``/en-GB/``)."""
+    if path == "/" or path.lower() in HOME_INDEX_PATHS:
+        return True
+    match = HOME_LOCALE_PATH.match(path)
+    return match is not None and match.group(1).lower() in ISO_639_1
 
 
 def _home(ctx: AuditContext) -> Page | None:

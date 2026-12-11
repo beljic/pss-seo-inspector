@@ -222,3 +222,93 @@ async def test_audit_url_on_deep_page_does_not_report_home_rules(
     ids = {f["rule_id"] for f in data["findings"]}
     assert not ids & {"SD-02", "SD-08"}
     assert "SD-12" in ids
+
+
+# -- review fixes (d117240) ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/events/page/2",
+        "/events/category/trail",
+        "/en/events/2026",
+        "/sr/event/ridge/race/24k",
+        "/events/tag/night",
+        "/events/category",
+        "/events/page",
+        "/events/archive/",
+    ],
+)
+def test_event_listing_paths_are_not_event_pages(path: str) -> None:
+    assert sd12(ORIGIN + path, "<p>Races</p>") == []
+
+
+def test_nested_event_counts_on_event_page() -> None:
+    node = {"@type": "WebPage", "name": "Ridge", "about": FULL_EVENT}
+    assert sd12(EVENT_URL, head=ld(node)) == []
+
+
+def test_config_event_type_is_enforced() -> None:
+    config = SiteConfig.model_validate(
+        {"page_types": [{"pattern": "/event/", "schema_type": "SportsEvent"}]}
+    )
+    plain = {**FULL_EVENT, "@type": "Event"}
+    findings = sd12(EVENT_URL, head=ld(plain), config=config)
+    assert len(findings) == 1
+    assert "expects SportsEvent" in findings[0].evidence
+    assert sd12(EVENT_URL, head=ld(FULL_EVENT), config=config) == []
+    generic = SiteConfig.model_validate(
+        {"page_types": [{"pattern": "/event/", "schema_type": "Event"}]}
+    )
+    assert sd12(EVENT_URL, head=ld(FULL_EVENT), config=generic) == []
+
+
+def test_sd13_accepts_subtypes() -> None:
+    config = SiteConfig.model_validate(
+        {"page_types": [{"pattern": "^/a$", "schema_type": "Store"}]}
+    )
+    url = f"{ORIGIN}/a"
+    pages = [
+        good_pages()[0],
+        page(url, html(url=url, head_extra=ld({"@type": "ClothingStore"}))),
+    ]
+    result = run_audit(good_crawl(pages=pages), config, ["SD-13"])
+    assert result.findings == [] and result.passed == ["SD-13"]
+
+
+def test_same_date_in_several_formats_counts_once() -> None:
+    body = (
+        "<p>Trail · 2026-04-12 · 24.5 km</p><p>Start 12.04.2026.</p>"
+        '<p><time datetime="2026-04-12T09:00">9:00</time></p>'
+    )
+    findings = sd12(f"{ORIGIN}/races/ridge", body)
+    assert [f.severity for f in findings] == [Severity.low]
+
+
+@pytest.mark.parametrize(
+    "path", ["/faq", "/map", "/top-10", "/pro-tips", "/go", "/up", "/qa-tips"]
+)
+def test_short_words_are_not_locale_homes(path: str) -> None:
+    result = run_audit(_single_page_crawl(ORIGIN + path), None, ["SD-02", "SD-08"])
+    assert result.findings == []
+
+
+@pytest.mark.parametrize("path", ["/sr-Latn", "/en-GB", "/es-419", "/index.php"])
+def test_locale_variants_and_index_are_home(path: str) -> None:
+    result = run_audit(_single_page_crawl(ORIGIN + path), None, ["SD-02", "SD-08"])
+    assert {f.rule_id for f in result.findings} == {"SD-02", "SD-08"}
+
+
+def test_status_and_mode_as_id_objects_are_valid() -> None:
+    node = {
+        **FULL_EVENT,
+        "eventStatus": {"@id": "https://schema.org/EventScheduled"},
+        "eventAttendanceMode": {"@id": "https://schema.org/OfflineEventAttendanceMode"},
+    }
+    assert sd12(EVENT_URL, head=ld(node)) == []
+
+
+def test_event_series_is_an_event_type() -> None:
+    findings = sd12(f"{ORIGIN}/x", head=ld({"@type": "EventSeries", "name": "Cup"}))
+    assert any(f.severity is Severity.high for f in findings)

@@ -12,7 +12,7 @@ from .base import AuditContext, Issue, Manual, Outcome, Rule, unique_pages
 from .jsonld import Node, PageData, as_list, node_snippet, page_data, present, types_of
 
 # schema.org Event subtypes that do not end in "Event".
-EVENT_EXTRA_TYPES = {"Festival", "Hackathon"}
+EVENT_EXTRA_TYPES = {"Festival", "Hackathon", "EventSeries"}
 EVENT_RECOMMENDED = (
     "description",
     "endDate",
@@ -38,8 +38,12 @@ ISO_DATE = re.compile(
     r"^\d{4}-\d{2}-\d{2}"
     r"(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$"
 )
-# /event/<slug>, /events/<slug> (a detail page, not the /events listing).
-EVENT_PATH = re.compile(r"/events?/[^/]+", re.IGNORECASE)
+# /event/<slug>, /events/<slug> as the last segment (a detail page, not the
+# /events listing or its pagination, category, tag, archive and year pages).
+EVENT_PATH = re.compile(r"/events?/([^/]+)/?$", re.IGNORECASE)
+LISTING_SEGMENTS = {"page", "category", "categories", "tag", "tags", "archive"}
+YEAR_OR_NUMBER = re.compile(r"^\d+$")
+DMY_DATE = re.compile(r"^(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})")
 VISIBLE_DATE = re.compile(
     r"\b(?:(?:19|20)\d{2}-\d{2}-\d{2}|\d{1,2}\.\s?\d{1,2}\.\s?(?:19|20)\d{2}\.?)"
 )
@@ -52,14 +56,41 @@ def is_event_type(type_name: str) -> bool:
     return type_name.endswith("Event") or type_name in EVENT_EXTRA_TYPES
 
 
-def _events(data: PageData) -> list[Node]:
+def _events(data: PageData, *, nested: bool = False) -> list[Node]:
+    """Event nodes: top-level only, or also nested ones (WebPage.about, ...)."""
     return [
-        n.node for n in data.nodes if n.top and any(is_event_type(t) for t in n.types)
+        n.node
+        for n in data.nodes
+        if (n.top or nested) and any(is_event_type(t) for t in n.types)
     ]
 
 
+def type_matches(declared: str, types: Iterable[str]) -> bool:
+    """A node type equals ``declared`` or is a subtype by name (ClothingStore for
+    Store, SportsEvent for Event)."""
+    for type_name in types:
+        if type_name == declared or type_name.endswith(declared):
+            return True
+        if declared == "Event" and is_event_type(type_name):
+            return True
+    return False
+
+
+def _iso_day(value: str) -> str:
+    """A visible or machine date as YYYY-MM-DD (so formats count once)."""
+    value = value.strip()
+    match = DMY_DATE.match(value)
+    if match:
+        day, month, year = match.groups()
+        return f"{year}-{int(month):02d}-{int(day):02d}"
+    return value[:10]
+
+
 def _short(value: object) -> str:
-    """``https://schema.org/EventScheduled`` → ``EventScheduled``."""
+    """``https://schema.org/EventScheduled`` → ``EventScheduled``; a dict value
+    is read from its ``@id`` or ``name``."""
+    if isinstance(value, dict):
+        value = value.get("@id") or value.get("name") or ""
     return str(value).rstrip("/").rsplit("/", 1)[-1]
 
 
@@ -88,7 +119,8 @@ def _content_signal(page: Page, data: PageData) -> str | None:
     if data.of_type(*ARTICLE_TYPES) or page.html.og.get("og:type") == "article":
         return None
     text = page.html.main_text or page.html.text
-    dates = set(VISIBLE_DATE.findall(text)) | set(page.html.time_datetimes or [])
+    found = [*VISIBLE_DATE.findall(text), *(page.html.time_datetimes or [])]
+    dates = {_iso_day(d) for d in found}
     if not dates or len(dates) > 2:
         return None
     head = text[:HEURISTIC_HEAD_CHARS]
@@ -99,6 +131,13 @@ def _content_signal(page: Page, data: PageData) -> str | None:
     return f"date '{date.group(0)}' and distance '{distance.group(0)}' in the page text"
 
 
+def _is_detail_segment(segment: str) -> bool:
+    return (
+        segment.lower() not in LISTING_SEGMENTS
+        and YEAR_OR_NUMBER.match(segment) is None
+    )
+
+
 def _detect(ctx: AuditContext, page: Page, data: PageData) -> tuple[str, bool] | None:
     """(why the page is an event page, strong signal) or None."""
     path = path_of(page.final_url)
@@ -106,7 +145,7 @@ def _detect(ctx: AuditContext, page: Page, data: PageData) -> tuple[str, bool] |
     if entry is not None:
         return f"site config page type '{entry.name or entry.pattern}'", True
     match = EVENT_PATH.search(path)
-    if match is not None:
+    if match is not None and _is_detail_segment(match.group(1)):
         return f"URL path '{match.group(0)}'", True
     signal = _content_signal(page, data)
     if signal is not None:
@@ -182,8 +221,12 @@ def _sd12(ctx: AuditContext) -> Iterable[Outcome]:
     for page in unique_pages(ctx.canonical_pages()):
         data = page_data(page)
         events = _events(data)
+        entry = _configured(ctx, path_of(page.final_url), events=True)
+        detected = None if events else _detect(ctx, page, data)
+        if detected is not None:
+            # an Event nested in another node (WebPage.about) counts here
+            events = _events(data, nested=True)
         if not events:
-            detected = _detect(ctx, page, data)
             if detected is not None:
                 why, strong = detected
                 yield Issue(
@@ -193,6 +236,17 @@ def _sd12(ctx: AuditContext) -> Iterable[Outcome]:
                     severity=Severity.medium if strong else Severity.low,
                 )
             continue
+        if entry is not None and not any(
+            type_matches(entry.schema_type, types_of(e)) for e in events
+        ):
+            found = sorted({t for e in events for t in types_of(e)})
+            yield Issue(
+                page.final_url,
+                f"Site config expects {entry.schema_type} on a "
+                f"'{entry.name or entry.pattern}' page; Event types found: "
+                f"{', '.join(found)}",
+                severity=Severity.medium,
+            )
         for event in events:
             missing = [k for k in ("name", "startDate") if not present(event.get(k))]
             missing += _location_problems(event, data)
@@ -235,9 +289,9 @@ def _sd13(ctx: AuditContext) -> Iterable[Outcome]:
         if entry is None:
             continue
         data = page_data(page)
-        if data.of_type(entry.schema_type, top_only=True):
-            continue
         found = sorted({t for n in data.nodes if n.top for t in n.types})
+        if type_matches(entry.schema_type, found):
+            continue
         yield Issue(
             page.final_url,
             f"No {entry.schema_type} JSON-LD on a '{entry.name or entry.pattern}' "

@@ -147,13 +147,17 @@ for a complete synthetic example.
 - `legacy_urls` — old URLs that should redirect to live pages (IDX-10).
 - `facts` — regex facts that must read the same on every page (CONT-01).
 - `page_types` — URL path regexes with the JSON-LD type their pages must carry.
-  Event types (`Event`, `SportsEvent`, any `*Event`) are checked by SD-12 with
-  Google's Event fields; other types (e.g. `Place`, `Recipe`) by SD-13, which
-  only checks that a top-level node of that type exists. Without non-Event
-  entries SD-13 is a manual check. SD-12 also detects event pages without a
-  config: an `/event/<slug>` or `/events/<slug>` path (medium), or one or two
-  visible dates plus a distance (`km`/`mi`) near the top of the main text (low,
-  a heuristic).
+  Event types (`Event`, `SportsEvent`, any `*Event`, `EventSeries`) are checked
+  by SD-12 with Google's Event fields, and the page's Event must have the
+  declared type or a subtype of it; other types (e.g. `Place`, `Recipe`) by
+  SD-13, which only checks that a top-level node of that type exists. A subtype
+  counts when its name ends with the declared name (`ClothingStore` for
+  `Store`). Without non-Event entries SD-13 is a manual check. SD-12 also
+  detects event pages without a config: a path ending in `/event/<slug>` or
+  `/events/<slug>` (not `page`, `category`, `tag`, `archive` or a number; medium),
+  or one or two distinct visible dates plus a distance (`km`/`mi`) near the top
+  of the main text (low, a heuristic). Deeper paths such as
+  `/event/<slug>/race/<slug>` need a `page_types` entry.
 
 A real site config may contain private brand and business data. Keep it in a
 directory outside any public repository (`PSS_SEO_SITES_DIR`); this repo tracks
